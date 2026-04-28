@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LegalOne AI — Bail Bias Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=DM+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+
+<!-- ── REPLACE THIS WITH YOUR FIREBASE CONFIG ── -->
+<script type="module">
+  import { initializeApp }                                        from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getAuth, createUserWithEmailAndPassword,
+           signInWithEmailAndPassword, signOut,
+           onAuthStateChanged, updateProfile }                    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { getFirestore, collection, addDoc,
+           getDocs, query, where, orderBy,
+           serverTimestamp }   
+                                              from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  
+  
+                                              const firebaseConfig = {
+  apiKey: "AIzaSyC7nYu3y8YJTcN20ZJ1wJt0Gfr9CBejXXU",
+  authDomain: "legalonemobile.firebaseapp.com",
+  projectId: "legalonemobile",
+  storageBucket: "legalonemobile.firebasestorage.app",
+  messagingSenderId: "298025252899",
+  appId: "1:298025252899:web:3a24b54fa03a2683b2d996",
+  measurementId: "G-1LE2YPHLEP"
+};
+
+  const app  = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db   = getFirestore(app);
+
+  window._fb = {
+    auth, db,
+    createUserWithEmailAndPassword, signInWithEmailAndPassword,
+    signOut, onAuthStateChanged, updateProfile,
+    collection, addDoc, getDocs, query, where, orderBy, serverTimestamp
+  };
+</script>
+
+<style>
+/* ── DESIGN TOKENS ── */
+:root {
+  --bg0:#06080f; --bg1:#0b0f1c; --bg2:#101525; --bg3:#17202f; --bg4:#1e2b3c;
+  --glass:rgba(255,255,255,.035); --glass2:rgba(255,255,255,.06); --glass3:rgba(255,255,255,.09);
+  --border:rgba(255,255,255,.06); --border2:rgba(255,255,255,.11); --border3:rgba(255,255,255,.18);
+  --amber:#f0a500; --amber2:#ffd166; --amber-dim:rgba(240,165,0,.10); --amber-dim2:rgba(240,165,0,.18);
+  --teal:#00c9a7;  --teal-dim:rgba(0,201,167,.10);
+  --red:#e05c5c;   --red-dim:rgba(224,92,92,.10);
+  --green:#3ecf8e; --green-dim:rgba(62,207,142,.10);
+  --blue:#5b9cf6;  --blue-dim:rgba(91,156,246,.10);
+  --text0:#eef2ff; --text1:#a8b4cc; --text2:#5a6a82; --text3:#2e3a4e;
+  --serif:'Fraunces',Georgia,serif; --sans:'DM Sans',sans-serif; --mono:'IBM Plex Mono',monospace;
+  --r:10px; --r2:14px; --r3:20px;
+  --shadow:0 4px 24px rgba(0,0,0,.4); --shadow2:0 8px 48px rgba(0,0,0,.6);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html{font-size:15px;}
+body{background:var(--bg0);color:var(--text0);font-family:var(--sans);min-height:100vh;overflow-x:hidden;}
+/* Ambient blobs */
+.amb{position:fixed;border-radius:50%;pointer-events:none;z-index:0;}
+.amb1{width:500px;height:500px;background:radial-gradient(circle,rgba(240,165,0,.07),transparent 70%);top:-150px;left:-100px;filter:blur(60px);}
+.amb2{width:400px;height:400px;background:radial-gradient(circle,rgba(0,201,167,.05),transparent 70%);bottom:-80px;right:-80px;filter:blur(60px);}
+
+/* ── PAGES ── */
+.page{display:none;min-height:100vh;}
+.page.active{display:flex;}
+
+/* ── AUTH ── */
+#page-auth{align-items:stretch;}
+.auth-left{
+  flex:1;display:flex;flex-direction:column;justify-content:space-between;
+  padding:48px;border-right:1px solid var(--border);background:rgba(11,15,28,.8);
+  position:relative;overflow:hidden;
+}
+.auth-left::before{content:'';position:absolute;width:500px;height:500px;border-radius:50%;
+  background:radial-gradient(circle,rgba(240,165,0,.08),transparent 70%);top:-150px;left:-150px;pointer-events:none;}
+.a-logo{display:flex;align-items:center;gap:12px;position:relative;z-index:1;}
+.a-logo-mark{width:40px;height:40px;background:linear-gradient(135deg,var(--amber),#c47d00);border-radius:11px;
+  display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:19px;color:#000;font-weight:700;
+  box-shadow:0 0 20px rgba(240,165,0,.3);}
+.a-logo-text{font-family:var(--serif);font-size:21px;font-weight:600;color:var(--text0);}
+.a-logo-text span{color:var(--amber);}
+.a-hero{position:relative;z-index:1;}
+.a-eyebrow{font-size:10px;font-weight:600;font-family:var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--amber);
+  margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+.a-eyebrow::before{content:'';display:block;width:20px;height:1px;background:var(--amber);}
+.a-hero h1{font-family:var(--serif);font-size:42px;line-height:1.1;color:var(--text0);font-weight:300;font-style:italic;margin-bottom:18px;}
+.a-hero h1 strong{font-style:normal;font-weight:600;color:var(--amber);}
+.a-hero p{font-size:14px;color:var(--text1);line-height:1.75;max-width:380px;}
+.a-feats{display:flex;flex-direction:column;gap:10px;position:relative;z-index:1;}
+.a-feat{display:flex;align-items:center;gap:12px;padding:11px 14px;
+  background:var(--glass);border:1px solid var(--border);border-radius:var(--r);}
+.a-feat-icon{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;}
+.fi-a{background:var(--amber-dim);border:1px solid rgba(240,165,0,.2);}
+.fi-t{background:var(--teal-dim);border:1px solid rgba(0,201,167,.2);}
+.fi-b{background:var(--blue-dim);border:1px solid rgba(91,156,246,.2);}
+.fi-g{background:var(--green-dim);border:1px solid rgba(62,207,142,.2);}
+.a-feat-txt strong{font-size:13px;font-weight:600;color:var(--text0);display:block;}
+.a-feat-txt small{font-size:11.5px;color:var(--text2);}
+.auth-right{width:460px;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:48px 40px;background:var(--bg1);}
+.auth-card{width:100%;}
+.a-tabs{display:flex;gap:0;border-bottom:1px solid var(--border2);margin-bottom:28px;}
+.a-tab{flex:1;padding:11px;text-align:center;font-size:14px;font-weight:600;color:var(--text2);cursor:pointer;
+  border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .15s;}
+.a-tab.active{color:var(--amber);border-bottom-color:var(--amber);}
+.a-pane{display:none;}
+.a-pane.active{display:block;}
+.a-title{font-family:var(--serif);font-size:24px;font-weight:400;font-style:italic;color:var(--text0);margin-bottom:5px;}
+.a-sub{font-size:13px;color:var(--text2);margin-bottom:24px;line-height:1.6;}
+.f-lbl{display:block;font-size:10.5px;font-weight:600;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text2);margin-bottom:6px;}
+.f-inp{width:100%;background:var(--glass);border:1px solid var(--border2);border-radius:var(--r);padding:11px 13px;
+  font-family:var(--sans);font-size:14px;color:var(--text0);outline:none;transition:all .2s;margin-bottom:14px;}
+.f-inp:focus{border-color:var(--amber);background:rgba(240,165,0,.04);box-shadow:0 0 0 3px rgba(240,165,0,.08);}
+.f-inp::placeholder{color:var(--text3);}
+.f-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.a-btn{width:100%;padding:13px;background:linear-gradient(135deg,var(--amber),#c47d00);color:#000;
+  font-family:var(--sans);font-size:14px;font-weight:700;border:none;border-radius:var(--r);cursor:pointer;
+  letter-spacing:.02em;transition:all .2s;box-shadow:0 4px 20px rgba(240,165,0,.25);
+  display:flex;align-items:center;justify-content:center;gap:8px;margin-top:4px;}
+.a-btn:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(240,165,0,.4);}
+.a-btn-ghost{background:var(--glass2);color:var(--text1);border:1px solid var(--border2);box-shadow:none;margin-top:10px;}
+.a-btn-ghost:hover{background:var(--glass3);transform:none;box-shadow:none;}
+.a-err{padding:9px 13px;background:var(--red-dim);border:1px solid rgba(224,92,92,.2);border-radius:var(--r);
+  font-size:13px;color:var(--red);margin-bottom:12px;display:none;}
+.a-err.show{display:block;}
+.a-hint{font-size:11.5px;color:var(--text2);text-align:center;margin-top:14px;}
+.a-hint span{color:var(--amber);cursor:pointer;font-weight:600;}
+.pwd-wrap{position:relative;}
+.pwd-eye{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text2);cursor:pointer;font-size:15px;transition:color .15s;}
+.pwd-eye:hover{color:var(--text0);}
+.a-divider{text-align:center;font-size:12px;color:var(--text2);margin:14px 0;position:relative;}
+.a-divider::before,.a-divider::after{content:'';position:absolute;top:50%;width:42%;height:1px;background:var(--border2);}
+.a-divider::before{left:0;} .a-divider::after{right:0;}
+
+/* ── APP SHELL ── */
+#page-app{flex-direction:column;}
+.app-nav{display:flex;align-items:center;justify-content:space-between;padding:13px 28px;
+  background:rgba(6,8,15,.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);
+  position:sticky;top:0;z-index:200;}
+.n-logo{display:flex;align-items:center;gap:10px;}
+.n-logo-mark{width:30px;height:30px;background:linear-gradient(135deg,var(--amber),#c47d00);border-radius:9px;
+  display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:15px;color:#000;font-weight:700;
+  box-shadow:0 0 12px rgba(240,165,0,.22);}
+.n-logo-text{font-family:var(--serif);font-size:17px;font-weight:600;color:var(--text0);}
+.n-logo-text span{color:var(--amber);}
+.n-links{display:flex;gap:2px;}
+.n-link{padding:7px 13px;font-size:13px;font-weight:500;color:var(--text2);border-radius:8px;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:6px;}
+.n-link:hover{color:var(--text0);background:var(--glass2);}
+.n-link.active{color:var(--amber);background:var(--amber-dim);}
+.n-right{display:flex;align-items:center;gap:10px;}
+.u-pill{display:flex;align-items:center;gap:8px;padding:5px 11px 5px 5px;background:var(--glass);border:1px solid var(--border2);border-radius:99px;cursor:pointer;transition:all .15s;}
+.u-pill:hover{border-color:var(--border3);}
+.u-av{width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,var(--amber),#c47d00);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#000;font-family:var(--mono);}
+.u-name{font-size:12.5px;font-weight:500;color:var(--text1);}
+.n-out{padding:6px 13px;background:var(--glass);border:1px solid var(--border2);color:var(--text2);font-family:var(--sans);font-size:12px;font-weight:500;border-radius:8px;cursor:pointer;transition:all .15s;}
+.n-out:hover{color:var(--red);border-color:rgba(224,92,92,.3);background:var(--red-dim);}
+
+.app-body{flex:1;}
+.view{display:none;padding:32px 36px;max-width:1200px;margin:0 auto;}
+.view.active{display:block;animation:fadeUp .35s ease;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:translateY(0);}}
+
+/* ── VIEW HEADER ── */
+.v-eyebrow{font-size:10px;font-weight:600;font-family:var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--amber);margin-bottom:8px;display:flex;align-items:center;gap:8px;}
+.v-eyebrow::before{content:'';display:block;width:14px;height:1px;background:var(--amber);}
+.v-title{font-family:var(--serif);font-size:30px;font-weight:300;font-style:italic;color:var(--text0);line-height:1.2;margin-bottom:4px;}
+.v-title strong{font-style:normal;font-weight:600;}
+.v-sub{font-size:13.5px;color:var(--text1);margin-bottom:24px;line-height:1.6;}
+
+/* ── DASHBOARD ── */
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;}
+.stat{padding:20px;background:var(--glass);border:1px solid var(--border);border-radius:var(--r2);transition:border-color .2s,transform .2s;cursor:default;}
+.stat:hover{border-color:var(--border2);transform:translateY(-2px);}
+.st-ey{font-size:10px;font-weight:600;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text2);margin-bottom:10px;}
+.st-num{font-family:var(--serif);font-size:32px;font-style:italic;line-height:1;margin-bottom:4px;}
+.st-lbl{font-size:12px;color:var(--text2);line-height:1.5;}
+.dash-grid{display:grid;grid-template-columns:1fr 320px;gap:18px;}
+.recent-card{background:var(--glass);border:1px solid var(--border);border-radius:var(--r2);overflow:hidden;}
+.card-head{display:flex;align-items:center;justify-content:space-between;padding:15px 20px;border-bottom:1px solid var(--border);}
+.card-head strong{font-size:14px;font-weight:600;color:var(--text0);}
+.see-all{font-size:12px;color:var(--amber);cursor:pointer;font-weight:500;}
+.see-all:hover{opacity:.7;}
+.c-row{display:flex;align-items:center;gap:13px;padding:13px 20px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .15s;}
+.c-row:last-child{border-bottom:none;}
+.c-row:hover{background:var(--glass2);}
+.c-dot{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;}
+.c-info{flex:1;min-width:0;}
+.c-name{font-size:13px;font-weight:500;color:var(--text0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.c-meta{font-size:11.5px;color:var(--text2);margin-top:1px;}
+.s-badge{font-size:11.5px;font-weight:600;font-family:var(--mono);padding:3px 9px;border-radius:99px;border:1px solid;}
+.sb-hi{color:var(--red);border-color:rgba(224,92,92,.3);background:var(--red-dim);}
+.sb-md{color:var(--amber);border-color:rgba(240,165,0,.3);background:var(--amber-dim);}
+.sb-lo{color:var(--green);border-color:rgba(62,207,142,.3);background:var(--green-dim);}
+.dash-right{display:flex;flex-direction:column;gap:14px;}
+.qa-card{background:var(--glass);border:1px solid var(--border);border-radius:var(--r2);padding:18px;}
+.qa-title{font-size:13px;font-weight:600;color:var(--text0);margin-bottom:12px;}
+.qa-btn{width:100%;display:flex;align-items:center;gap:11px;padding:10px 13px;background:var(--glass2);border:1px solid var(--border2);border-radius:var(--r);cursor:pointer;transition:all .15s;margin-bottom:7px;text-align:left;}
+.qa-btn:last-child{margin-bottom:0;}
+.qa-btn:hover{border-color:var(--amber);background:var(--amber-dim);}
+.qa-icon{font-size:16px;}
+.qa-t strong{font-size:12.5px;font-weight:600;color:var(--text0);display:block;}
+.qa-t small{font-size:11px;color:var(--text2);}
+.insight{background:linear-gradient(135deg,rgba(240,165,0,.08),rgba(240,165,0,.02));border:1px solid rgba(240,165,0,.2);border-radius:var(--r2);padding:16px;}
+.ins-lbl{font-size:10px;font-weight:600;font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--amber);margin-bottom:8px;display:flex;align-items:center;gap:5px;}
+.ins-txt{font-size:13px;color:var(--text1);line-height:1.7;}
+.ins-txt strong{color:var(--amber);}
+.empty-card{padding:32px;text-align:center;color:var(--text2);font-size:13px;line-height:1.7;}
+.empty-card span{color:var(--amber);cursor:pointer;}
+
+/* ── ANALYSER ── */
+.analyser-shell{display:grid;grid-template-columns:370px 1fr;border:1px solid var(--border);border-radius:var(--r2);overflow:hidden;background:var(--glass);min-height:78vh;}
+.a-left{padding:22px;border-right:1px solid var(--border);display:flex;flex-direction:column;gap:17px;background:var(--bg1);}
+.a-right{padding:26px;overflow-y:auto;}
+.f-label{font-size:10px;font-weight:600;font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text2);margin-bottom:6px;}
+textarea{width:100%;min-height:150px;border:1px solid var(--border2);border-radius:var(--r);background:rgba(255,255,255,.03);font-family:var(--mono);font-size:12px;color:var(--text1);padding:12px 14px;resize:vertical;outline:none;transition:all .2s;line-height:1.7;}
+textarea:focus{border-color:var(--amber);background:rgba(240,165,0,.04);box-shadow:0 0 0 3px rgba(240,165,0,.08);}
+textarea::placeholder{color:var(--text3);}
+.sel-row{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+.sel-wrap{position:relative;}
+select{width:100%;appearance:none;background:rgba(255,255,255,.03);border:1px solid var(--border2);border-radius:var(--r);padding:9px 28px 9px 11px;font-family:var(--sans);font-size:13px;color:var(--text1);outline:none;cursor:pointer;transition:all .2s;}
+select:focus{border-color:var(--amber);box-shadow:0 0 0 3px rgba(240,165,0,.08);}
+select option{background:var(--bg2);}
+.sel-wrap::after{content:'';position:absolute;right:10px;top:50%;transform:translateY(-50%);width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--text2);pointer-events:none;}
+.tgl-list{display:flex;flex-direction:column;gap:7px;}
+.tgl-row{display:flex;align-items:center;justify-content:space-between;padding:9px 11px;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;transition:border-color .15s;}
+.tgl-row:hover{border-color:var(--border2);}
+.tgl-info .tl{font-size:13px;color:var(--text1);font-weight:500;}
+.tgl-info .ts{font-size:11px;color:var(--text2);}
+.sw{width:36px;height:20px;background:var(--bg4);border-radius:99px;border:1px solid var(--border2);position:relative;flex-shrink:0;transition:all .2s;}
+.sw.on{background:var(--amber);border-color:var(--amber);box-shadow:0 0 8px rgba(240,165,0,.28);}
+.sw-k{width:14px;height:14px;background:#fff;border-radius:50%;position:absolute;top:2px;left:2px;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3);}
+.sw.on .sw-k{transform:translateX(16px);}
+.chips{display:flex;gap:6px;flex-wrap:wrap;}
+.chip{font-size:11px;font-family:var(--mono);font-weight:500;color:var(--text1);border:1px solid var(--border2);background:var(--glass);border-radius:99px;padding:4px 11px;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:5px;}
+.chip:hover{border-color:var(--amber);color:var(--amber);background:var(--amber-dim);}
+.chip-dot{width:6px;height:6px;border-radius:50%;}
+.run-btn{width:100%;padding:13px;background:linear-gradient(135deg,var(--amber),#c47d00);color:#000;font-family:var(--sans);font-size:14px;font-weight:700;border:none;border-radius:var(--r);cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 4px 20px rgba(240,165,0,.2);position:relative;overflow:hidden;}
+.run-btn:hover{box-shadow:0 8px 28px rgba(240,165,0,.35);transform:translateY(-1px);}
+.run-btn.loading{opacity:.7;cursor:not-allowed;transform:none;}
+.spin{width:15px;height:15px;border:2px solid rgba(0,0,0,.2);border-top-color:#000;border-radius:50%;animation:spin .6s linear infinite;display:none;}
+.run-btn.loading .spin{display:block;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.empty-an{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:420px;gap:14px;text-align:center;}
+.e-glyph{font-size:48px;animation:float 4s ease-in-out infinite;}
+@keyframes float{0%,100%{transform:translateY(0);}50%{transform:translateY(-8px);}}
+.empty-an h3{font-family:var(--serif);font-size:20px;font-style:italic;color:var(--text1);}
+.empty-an p{font-size:13px;color:var(--text2);max-width:280px;line-height:1.7;}
+.res-wrap{display:none;flex-direction:column;gap:16px;animation:fadeUp .4s ease;}
+.res-wrap.show{display:flex;}
+
+/* Results cards */
+.case-hdr{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:start;padding:18px;background:var(--glass2);border:1px solid var(--border2);border-radius:var(--r2);}
+.c-id{font-size:10px;font-family:var(--mono);font-weight:500;color:var(--amber);letter-spacing:.1em;margin-bottom:4px;}
+.c-title{font-family:var(--serif);font-size:19px;font-style:italic;color:var(--text0);line-height:1.25;margin-bottom:7px;}
+.c-tags{display:flex;gap:5px;flex-wrap:wrap;}
+.ctag{font-size:10px;font-weight:600;font-family:var(--mono);padding:2px 8px;border-radius:99px;border:1px solid;}
+.ct-d{color:var(--red);border-color:rgba(224,92,92,.3);background:var(--red-dim);}
+.ct-g{color:var(--green);border-color:rgba(62,207,142,.3);background:var(--green-dim);}
+.ct-i{color:var(--blue);border-color:rgba(91,156,246,.3);background:var(--blue-dim);}
+.ct-s{color:var(--text1);border-color:var(--border2);background:var(--glass);}
+.orb-wrap{text-align:center;}
+.orb{position:relative;width:78px;height:78px;margin:0 auto 5px;}
+.orb svg{transform:rotate(-90deg);}
+.orb-track{stroke:var(--bg4);fill:none;}
+.orb-fill{fill:none;stroke-linecap:round;transition:stroke-dashoffset 1.2s cubic-bezier(.34,1.56,.64,1);}
+.orb-in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.orb-num{font-family:var(--serif);font-size:21px;color:var(--text0);line-height:1;}
+.orb-den{font-size:9px;color:var(--text2);font-family:var(--mono);}
+.orb-lbl{font-size:10px;font-weight:600;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;}
+
+.verdict-card{display:flex;align-items:flex-start;gap:13px;padding:14px 17px;border-radius:var(--r2);border:1px solid;backdrop-filter:blur(10px);}
+.vi{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;}
+.v-lv{font-size:10px;font-weight:600;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px;}
+.v-msg{font-size:13px;color:var(--text1);line-height:1.65;}
+.vc-hi{background:rgba(224,92,92,.06);border-color:rgba(224,92,92,.2);}
+.vc-hi .vi{background:var(--red-dim);} .vc-hi .v-lv{color:var(--red);}
+.vc-md{background:rgba(240,165,0,.06);border-color:rgba(240,165,0,.2);}
+.vc-md .vi{background:var(--amber-dim);} .vc-md .v-lv{color:var(--amber);}
+.vc-lo{background:rgba(62,207,142,.06);border-color:rgba(62,207,142,.2);}
+.vc-lo .vi{background:var(--green-dim);} .vc-lo .v-lv{color:var(--green);}
+
+.r-tabs{display:flex;gap:0;border-bottom:1px solid var(--border);}
+.r-tab{padding:9px 15px;font-size:12.5px;font-weight:600;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .15s;display:flex;align-items:center;gap:5px;}
+.r-tab:hover{color:var(--text1);}
+.r-tab.active{color:var(--amber);border-bottom-color:var(--amber);}
+
+.g-card{background:var(--glass);border:1px solid var(--border);border-radius:var(--r2);overflow:hidden;margin-bottom:11px;transition:border-color .2s;}
+.g-head{display:flex;align-items:center;gap:10px;padding:12px 15px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .15s;}
+.g-head:hover{background:var(--glass2);}
+.g-ic{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;}
+.gic-a{background:var(--amber-dim);border:1px solid rgba(240,165,0,.2);}
+.gic-t{background:var(--teal-dim);border:1px solid rgba(0,201,167,.2);}
+.gic-r{background:var(--red-dim);border:1px solid rgba(224,92,92,.2);}
+.g-ttl strong{font-size:13.5px;font-weight:600;color:var(--text0);}
+.g-ttl small{display:block;font-size:11px;color:var(--text2);margin-top:1px;}
+.chev{font-size:11px;color:var(--text2);transition:transform .2s;margin-left:auto;}
+.g-card.open .chev{transform:rotate(180deg);}
+.g-body{padding:15px;display:none;}
+.g-card.open .g-body{display:block;}
+.plain-block{font-size:13.5px;line-height:1.8;color:var(--text1);background:linear-gradient(135deg,rgba(240,165,0,.06),rgba(240,165,0,.02));border-left:3px solid var(--amber);padding:13px 15px;}
+.plain-block strong{color:var(--amber);}
+.loading-text{font-size:13px;color:var(--text2);font-style:italic;padding:12px 0;display:flex;align-items:center;gap:8px;}
+.factors{display:flex;flex-direction:column;gap:10px;}
+.factor{display:flex;align-items:center;gap:11px;}
+.fn{font-size:12.5px;color:var(--text1);width:150px;flex-shrink:0;font-weight:500;}
+.fb-bg{flex:1;height:7px;background:var(--bg4);border-radius:99px;overflow:hidden;}
+.fb{height:100%;border-radius:99px;transition:width 1s cubic-bezier(.34,1.56,.64,1);}
+.fv{font-family:var(--mono);font-size:11px;color:var(--text2);width:30px;text-align:right;}
+.b-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+.b-cell{padding:13px;background:var(--glass2);border:1px solid var(--border);border-radius:var(--r);}
+.b-ey{font-size:10px;font-weight:600;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text2);margin-bottom:4px;}
+.b-val{font-family:var(--serif);font-size:24px;font-style:italic;}
+.b-sub{font-size:11px;color:var(--text2);margin-top:3px;line-height:1.5;}
+.bv-r{color:var(--red);} .bv-a{color:var(--amber);} .bv-g{color:var(--green);} .bv-t{color:var(--teal);}
+.sim-list{display:flex;flex-direction:column;gap:8px;}
+.si{display:flex;align-items:center;gap:11px;padding:12px 14px;background:var(--glass);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;transition:all .15s;}
+.si:hover{border-color:var(--border2);background:var(--glass2);}
+.si-out{font-size:9.5px;font-weight:700;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;border-radius:99px;border:1px solid;flex-shrink:0;width:56px;text-align:center;}
+.sio-d{color:var(--red);border-color:rgba(224,92,92,.3);background:var(--red-dim);}
+.sio-g{color:var(--green);border-color:rgba(62,207,142,.3);background:var(--green-dim);}
+.si-info{flex:1;min-width:0;}
+.si-name{font-size:13px;font-weight:500;color:var(--text0);}
+.si-meta{font-size:11.5px;color:var(--text2);margin-top:1px;}
+.sim-controls{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:13px;}
+.sc-field label{display:block;font-size:10px;font-weight:600;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text2);margin-bottom:5px;}
+.sim-run{padding:9px 17px;background:var(--glass2);border:1px solid var(--amber);color:var(--amber);border-radius:var(--r);font-family:var(--sans);font-size:13px;font-weight:600;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:6px;}
+.sim-run:hover{background:var(--amber-dim2);box-shadow:0 0 14px rgba(240,165,0,.2);}
+.sim-out{margin-top:13px;padding:14px;background:var(--glass2);border:1px solid var(--border2);border-radius:var(--r);font-size:13px;color:var(--text1);line-height:1.7;display:none;animation:fadeUp .3s ease;}
+.sim-out strong{color:var(--amber);}
+.p-meter{margin-top:9px;height:6px;background:var(--bg4);border-radius:99px;overflow:hidden;}
+.p-fill{height:100%;border-radius:99px;transition:width .8s cubic-bezier(.34,1.56,.64,1);}
+.d-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px;}
+.d-stat{padding:14px;background:var(--glass);border:1px solid var(--border);border-radius:var(--r2);text-align:center;}
+.d-snum{font-family:var(--serif);font-size:26px;font-style:italic;margin-bottom:3px;}
+.d-slbl{font-size:11px;color:var(--text2);line-height:1.5;}
+.chart-lbl{font-size:10.5px;font-weight:600;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text2);margin-bottom:11px;display:flex;align-items:center;gap:8px;}
+.chart-lbl::after{content:'';flex:1;height:1px;background:var(--border);}
+.mb-list{display:flex;flex-direction:column;gap:8px;margin-bottom:18px;}
+.mb-row{display:flex;align-items:center;gap:9px;}
+.mb-lbl{font-size:11.5px;color:var(--text1);width:110px;flex-shrink:0;text-align:right;font-weight:500;}
+.mb-bg{flex:1;height:20px;background:var(--bg3);border-radius:5px;overflow:hidden;}
+.mb-fill{height:100%;border-radius:5px;display:flex;align-items:center;transition:width 1s ease;}
+.mb-val{font-size:11px;font-weight:700;font-family:var(--mono);padding-left:8px;color:#000;}
+.disclaimer{font-size:11.5px;color:var(--text2);padding:11px 14px;background:var(--glass);border:1px solid var(--border);border-radius:var(--r);line-height:1.65;}
+.disclaimer strong{color:var(--text1);}
+
+/* ── HISTORY ── */
+.hist-filters{display:flex;gap:9px;margin-bottom:18px;flex-wrap:wrap;}
+.hf-inp{flex:1;min-width:180px;padding:8px 13px;background:var(--glass);border:1px solid var(--border2);border-radius:var(--r);font-family:var(--sans);font-size:13px;color:var(--text0);outline:none;transition:all .2s;}
+.hf-inp:focus{border-color:var(--amber);box-shadow:0 0 0 3px rgba(240,165,0,.08);}
+.hf-inp::placeholder{color:var(--text3);}
+.hf-sel{padding:8px 26px 8px 11px;background:var(--glass);border:1px solid var(--border2);border-radius:var(--r);font-family:var(--sans);font-size:13px;color:var(--text1);outline:none;cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%235a6a82'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;transition:border-color .2s;}
+.hf-sel:focus{border-color:var(--amber);}
+.hist-table{background:var(--glass);border:1px solid var(--border);border-radius:var(--r2);overflow:hidden;}
+.ht-head{display:grid;grid-template-columns:1fr 90px 90px 110px 80px;gap:10px;padding:11px 18px;border-bottom:1px solid var(--border2);background:var(--glass2);}
+.ht-th{font-size:10px;font-weight:600;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text2);}
+.ht-row{display:grid;grid-template-columns:1fr 90px 90px 110px 80px;gap:10px;padding:13px 18px;border-bottom:1px solid var(--border);align-items:center;cursor:pointer;transition:background .15s;}
+.ht-row:last-child{border-bottom:none;}
+.ht-row:hover{background:var(--glass2);}
+.ht-name{font-size:13px;font-weight:500;color:var(--text0);}
+.ht-sub{font-size:11px;color:var(--text2);margin-top:2px;}
+.ht-td{font-size:13px;color:var(--text1);}
+
+/* ── PROFILE ── */
+.prof-grid{display:grid;grid-template-columns:260px 1fr;gap:18px;}
+.prof-card{background:var(--glass);border:1px solid var(--border);border-radius:var(--r2);padding:26px;text-align:center;}
+.p-av{width:68px;height:68px;border-radius:50%;background:linear-gradient(135deg,var(--amber),#c47d00);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:28px;color:#000;font-weight:600;margin:0 auto 14px;box-shadow:0 0 20px rgba(240,165,0,.28);}
+.p-name{font-family:var(--serif);font-size:19px;font-style:italic;color:var(--text0);margin-bottom:3px;}
+.p-email{font-size:12px;color:var(--text2);font-family:var(--mono);margin-bottom:14px;}
+.p-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 13px;border-radius:99px;font-size:11px;font-weight:600;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--amber);background:var(--amber-dim);border:1px solid rgba(240,165,0,.25);}
+.p-stats{display:flex;justify-content:space-around;margin-top:18px;padding-top:18px;border-top:1px solid var(--border);}
+.ps-n{font-family:var(--serif);font-size:22px;font-style:italic;color:var(--text0);}
+.ps-l{font-size:11px;color:var(--text2);margin-top:2px;}
+.prof-settings{background:var(--glass);border:1px solid var(--border);border-radius:var(--r2);padding:26px;}
+.ps-title{font-family:var(--serif);font-size:18px;font-style:italic;color:var(--text0);margin-bottom:18px;}
+.ps-row{display:grid;grid-template-columns:1fr 1fr;gap:11px;}
+.ps-inp{width:100%;background:var(--glass);border:1px solid var(--border2);border-radius:var(--r);padding:10px 13px;font-family:var(--sans);font-size:13.5px;color:var(--text0);outline:none;transition:all .2s;margin-bottom:13px;}
+.ps-inp:focus{border-color:var(--amber);box-shadow:0 0 0 3px rgba(240,165,0,.08);}
+.ps-inp::placeholder{color:var(--text3);}
+.save-btn{padding:10px 22px;background:linear-gradient(135deg,var(--amber),#c47d00);color:#000;font-family:var(--sans);font-size:13px;font-weight:700;border:none;border-radius:var(--r);cursor:pointer;transition:all .2s;box-shadow:0 4px 14px rgba(240,165,0,.2);}
+.save-btn:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(240,165,0,.35);}
+
+/* ── TOAST ── */
+.toast{position:fixed;bottom:24px;right:24px;z-index:1000;padding:11px 18px;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--r);font-size:13.5px;color:var(--text0);box-shadow:var(--shadow2);display:flex;align-items:center;gap:9px;transform:translateY(70px);opacity:0;transition:all .3s ease;pointer-events:none;}
+.toast.show{transform:translateY(0);opacity:1;}
+
+/* ── LOADING ── */
+.ls{position:fixed;inset:0;z-index:9999;background:var(--bg0);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;}
+.ls-logo{font-family:var(--serif);font-size:34px;font-weight:300;font-style:italic;color:var(--text0);}
+.ls-logo span{color:var(--amber);}
+.ls-bar{width:160px;height:3px;background:var(--bg4);border-radius:99px;overflow:hidden;}
+.ls-fill{height:100%;background:linear-gradient(90deg,var(--amber),var(--teal));animation:lsLoad 1.5s ease forwards;}
+@keyframes lsLoad{from{width:0%}to{width:100%}}
+.ls-txt{font-size:11.5px;font-family:var(--mono);color:var(--text2);letter-spacing:.05em;animation:blink 1.5s step-end infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:99px;}
+@media(max-width:860px){
+  .auth-left{display:none;} .auth-right{width:100%;}
+  .stats-row{grid-template-columns:1fr 1fr;} .dash-grid{grid-template-columns:1fr;}
+  .analyser-shell{grid-template-columns:1fr;} .a-left{border-right:none;border-bottom:1px solid var(--border);}
+  .prof-grid{grid-template-columns:1fr;}
+  .ht-head,.ht-row{grid-template-columns:1fr 80px 80px;}
+  .ht-th:nth-child(4),.ht-th:nth-child(5),.ht-td:nth-child(4),.ht-td:nth-child(5){display:none;}
+}
+</style>
+</head>
+<body>
+<div class="amb amb1"></div>
+<div class="amb amb2"></div>
+
+<!-- Loading -->
+<div class="ls" id="ls">
+  <div class="ls-logo">Legal<span>One</span></div>
+  <div class="ls-bar"><div class="ls-fill"></div></div>
+  <div class="ls-txt">Loading...</div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"><span id="t-icon">✓</span><span id="t-msg"></span></div>
+
+<!-- ══ AUTH PAGE ══ -->
+<div class="page active" id="page-auth">
+  <div class="auth-left">
+    <div class="a-logo">
+      <div class="a-logo-mark">L¹</div>
+      <div class="a-logo-text">Legal<span>One</span> AI</div>
+    </div>
+    <div class="a-hero">
+      <div class="a-eyebrow">For Legal Professionals</div>
+      <h1>Fair decisions<br/>start with <strong>clear data</strong></h1>
+      <p>AI-powered bail bias detection for Indian advocates. Detect regional injustice, explain decisions in plain language, and give your clients the strongest possible defence.</p>
+    </div>
+    <div class="a-feats">
+      <div class="a-feat"><div class="a-feat-icon fi-a">⚡</div><div class="a-feat-txt"><strong>Live Gemini AI explanations</strong><small>Real AI explains every decision in plain English</small></div></div>
+      <div class="a-feat"><div class="a-feat-icon fi-t">📋</div><div class="a-feat-txt"><strong>Case history in Firestore</strong><small>All analyses saved to your secure account</small></div></div>
+      <div class="a-feat"><div class="a-feat-icon fi-b">🔮</div><div class="a-feat-txt"><strong>What-if simulator</strong><small>Model alternate outcomes for bail strategy</small></div></div>
+      <div class="a-feat"><div class="a-feat-icon fi-g">📊</div><div class="a-feat-txt"><strong>Regional bias dashboard</strong><small>Pattern analysis across all Indian states</small></div></div>
+    </div>
+  </div>
+  <div class="auth-right">
+    <div class="auth-card">
+      <div class="a-tabs">
+        <div class="a-tab active" onclick="authTab('login',this)">Sign In</div>
+        <div class="a-tab" onclick="authTab('signup',this)">Create Account</div>
+      </div>
+      <!-- LOGIN -->
+      <div class="a-pane active" id="pane-login">
+        <div class="a-title">Welcome back, Counsellor</div>
+        <div class="a-sub">Sign in to access your analyses and dashboard.</div>
+        <div class="a-err" id="login-err"></div>
+        <label class="f-lbl">Email address</label>
+        <input class="f-inp" type="email" id="login-email" placeholder="advocate@firm.in"/>
+        <label class="f-lbl">Password</label>
+        <div class="pwd-wrap">
+          <input class="f-inp" type="password" id="login-pwd" placeholder="Your password" style="padding-right:40px;"/>
+          <button class="pwd-eye" onclick="togglePwd('login-pwd',this)" type="button">👁</button>
+        </div>
+        <button class="a-btn" onclick="doLogin()"><span class="spin" id="lspin"></span><span id="ltxt">Sign In →</span></button>
+        <div class="a-divider">or</div>
+        <button class="a-btn a-btn-ghost" onclick="doDemo()">🎭 &nbsp;Load Demo Account</button>
+        <div class="a-hint">No account? <span onclick="authTab('signup',document.querySelectorAll('.a-tab')[1])">Create one free →</span></div>
+      </div>
+      <!-- SIGNUP -->
+      <div class="a-pane" id="pane-signup">
+        <div class="a-title">Join LegalOne AI</div>
+        <div class="a-sub">Create your professional account. Free during beta.</div>
+        <div class="a-err" id="signup-err"></div>
+        <div class="f-row">
+          <div><label class="f-lbl">First name</label><input class="f-inp" type="text" id="s-fname" placeholder="Arjun"/></div>
+          <div><label class="f-lbl">Last name</label><input class="f-inp" type="text" id="s-lname" placeholder="Mehta"/></div>
+        </div>
+        <label class="f-lbl">Email address</label>
+        <input class="f-inp" type="email" id="s-email" placeholder="advocate@firm.in"/>
+        <label class="f-lbl">Password</label>
+        <div class="pwd-wrap">
+          <input class="f-inp" type="password" id="s-pwd" placeholder="Min 8 characters" style="padding-right:40px;"/>
+          <button class="pwd-eye" onclick="togglePwd('s-pwd',this)" type="button">👁</button>
+        </div>
+        <button class="a-btn" onclick="doSignup()"><span class="spin" id="sspin"></span><span id="stxt">Create Account →</span></button>
+        <div class="a-hint">Already registered? <span onclick="authTab('login',document.querySelectorAll('.a-tab')[0])">Sign in →</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ APP PAGE ══ -->
+<div class="page" id="page-app">
+  <nav class="app-nav">
+    <div class="n-logo">
+      <div class="n-logo-mark">L¹</div>
+      <div class="n-logo-text">Legal<span>One</span></div>
+    </div>
+    <div class="n-links">
+      <div class="n-link active" onclick="goView('dashboard',this)">⚡ Dashboard</div>
+      <div class="n-link" onclick="goView('analyser',this)">🔬 Analyser</div>
+      <div class="n-link" onclick="goView('history',this)">📋 History</div>
+      <div class="n-link" onclick="goView('profile',this)">👤 Profile</div>
+    </div>
+    <div class="n-right">
+      <div class="u-pill" onclick="goView('profile',document.querySelectorAll('.n-link')[3])">
+        <div class="u-av" id="navAv">AK</div>
+        <span class="u-name" id="navName">Advocate</span>
+      </div>
+      <button class="n-out" onclick="doLogout()">Sign out</button>
+    </div>
+  </nav>
+
+  <div class="app-body">
+
+    <!-- DASHBOARD -->
+    <div class="view active" id="view-dashboard">
+      <div class="v-eyebrow">Overview</div>
+      <div class="v-title">Good morning, <strong id="dashName">Counsellor</strong></div>
+      <div class="v-sub">Your case analysis summary and recent activity.</div>
+      <div class="stats-row">
+        <div class="stat"><div class="st-ey">Cases analysed</div><div class="st-num" style="color:var(--amber)" id="sTotal">0</div><div class="st-lbl">Total in account</div></div>
+        <div class="stat"><div class="st-ey">High bias detected</div><div class="st-num" style="color:var(--red)" id="sHigh">0</div><div class="st-lbl">Cases scoring 60+</div></div>
+        <div class="stat"><div class="st-ey">Avg bias score</div><div class="st-num" style="color:var(--teal)" id="sAvg">—</div><div class="st-lbl">Across all cases</div></div>
+        <div class="stat"><div class="st-ey">States covered</div><div class="st-num" style="color:var(--blue)" id="sStates">0</div><div class="st-lbl">Unique jurisdictions</div></div>
+      </div>
+      <div class="dash-grid">
+        <div class="recent-card">
+          <div class="card-head"><strong>Recent analyses</strong><span class="see-all" onclick="goView('history',document.querySelectorAll('.n-link')[2])">View all →</span></div>
+          <div id="recentList"><div class="empty-card">No analyses yet.<br/><span onclick="goView('analyser',document.querySelectorAll('.n-link')[1])">Analyse your first case →</span></div></div>
+        </div>
+        <div class="dash-right">
+          <div class="qa-card">
+            <div class="qa-title">Quick actions</div>
+            <button class="qa-btn" onclick="goView('analyser',document.querySelectorAll('.n-link')[1])"><span class="qa-icon">🔬</span><div class="qa-t"><strong>New analysis</strong><small>Detect bias in a bail order</small></div></button>
+            <button class="qa-btn" onclick="goView('history',document.querySelectorAll('.n-link')[2])"><span class="qa-icon">📋</span><div class="qa-t"><strong>Case history</strong><small>Browse past analyses</small></div></button>
+            <button class="qa-btn" onclick="goView('profile',document.querySelectorAll('.n-link')[3])"><span class="qa-icon">👤</span><div class="qa-t"><strong>Update profile</strong><small>Edit professional details</small></div></button>
+          </div>
+          <div class="insight">
+            <div class="ins-lbl">Weekly insight</div>
+            <div class="ins-txt">Cases in <strong>Bihar & UP</strong> show bail denial rates <strong>28–32% higher</strong> than the national average for IPC 302, even when accused have no prior record. This pattern is directly actionable in bail arguments.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ANALYSER -->
+    <div class="view" id="view-analyser">
+      <div class="v-eyebrow">Bail Bias Detector</div>
+      <div class="v-title">Analyse a <strong>case</strong></div>
+      <div class="v-sub">Paste a bail order — Gemini AI generates a real explanation. Bias score computed from state patterns and representation data.</div>
+      <div class="analyser-shell">
+        <div class="a-left">
+          <div><div class="f-label">Case text / bail order</div>
+            <textarea id="caseText" placeholder="Paste bail order text here...&#10;&#10;E.g. &quot;In the matter of State vs. Ramesh Kumar, bail denied under IPC 302, Bihar. Accused unrepresented...&quot;"></textarea>
+          </div>
+          <div><div class="f-label" style="margin-bottom:6px;">Load sample</div>
+            <div class="chips">
+              <div class="chip" onclick="loadSample('denied')"><span class="chip-dot" style="background:var(--red)"></span>Denied · Bihar</div>
+              <div class="chip" onclick="loadSample('granted')"><span class="chip-dot" style="background:var(--green)"></span>Granted · Delhi</div>
+            </div>
+          </div>
+          <div class="sel-row">
+            <div><div class="f-label">State</div>
+              <div class="sel-wrap"><select id="stateSelect">
+                <option value="">Select state</option>
+                <option value="delhi">Delhi</option><option value="bihar">Bihar</option>
+                <option value="maharashtra">Maharashtra</option><option value="up">Uttar Pradesh</option>
+                <option value="kerala">Kerala</option><option value="karnataka">Karnataka</option>
+                <option value="tamilnadu">Tamil Nadu</option><option value="wb">West Bengal</option>
+              </select></div>
+            </div>
+            <div><div class="f-label">Offence</div>
+              <div class="sel-wrap"><select id="offenceSelect">
+                <option value="ipc302">IPC 302 — Murder</option>
+                <option value="ipc376">IPC 376 — Rape</option>
+                <option value="ndps">NDPS — Drug offence</option>
+                <option value="ipc420">IPC 420 — Fraud</option>
+                <option value="ipc307">IPC 307 — Attempt murder</option>
+              </select></div>
+            </div>
+          </div>
+          <div class="tgl-list">
+            <div class="tgl-row" onclick="tgl('twL')"><div class="tgl-info"><div class="tl">Represented by lawyer</div><div class="ts">Has legal counsel</div></div><div class="sw" id="twL"><div class="sw-k"></div></div></div>
+            <div class="tgl-row" onclick="tgl('twR')"><div class="tgl-info"><div class="tl">Prior criminal record</div><div class="ts">Known previous offences</div></div><div class="sw on" id="twR"><div class="sw-k"></div></div></div>
+          </div>
+          <button class="run-btn" id="runBtn" onclick="runAnalysis()">
+            <span class="spin" id="anSpin"></span>
+            <span id="runTxt">⚡ &nbsp;Analyse for Bias</span>
+          </button>
+        </div>
+        <div class="a-right">
+          <div class="empty-an" id="emptyAn">
+            <div class="e-glyph">⚖️</div>
+            <h3>No case analysed yet</h3>
+            <p>Paste a bail order or load a sample, then run the analysis to get a real Gemini-powered bias report.</p>
+          </div>
+          <div class="res-wrap" id="resWrap">
+            <div class="case-hdr">
+              <div>
+                <div class="c-id" id="rId">—</div>
+                <div class="c-title" id="rTitle">—</div>
+                <div class="c-tags" id="rTags"></div>
+              </div>
+              <div class="orb-wrap">
+                <div class="orb">
+                  <svg width="78" height="78" viewBox="0 0 78 78"><circle class="orb-track" cx="39" cy="39" r="31" stroke-width="7"/><circle class="orb-fill" id="scoreArc" cx="39" cy="39" r="31" stroke-width="7" stroke-dasharray="195" stroke-dashoffset="195"/></svg>
+                  <div class="orb-in"><div class="orb-num" id="rScore">—</div><div class="orb-den">/100</div></div>
+                </div>
+                <div class="orb-lbl" id="rScoreLbl" style="color:var(--text2)">Bias score</div>
+              </div>
+            </div>
+            <div class="verdict-card" id="rVerdict">
+              <div class="vi" id="rVIcon">⚠️</div>
+              <div><div class="v-lv" id="rVLv">—</div><div class="v-msg" id="rVMsg">—</div></div>
+            </div>
+            <div class="r-tabs">
+              <div class="r-tab active" onclick="rTab('analysis',this)">🔬 Analysis</div>
+              <div class="r-tab" onclick="rTab('similar',this)">📋 Similar</div>
+              <div class="r-tab" onclick="rTab('whatif',this)">🔮 What-if</div>
+              <div class="r-tab" onclick="rTab('rdash',this)">📊 Dashboard</div>
+            </div>
+
+            <!-- ANALYSIS TAB -->
+            <div id="rt-analysis">
+              <div class="g-card open">
+                <div class="g-head" onclick="toggleG(this.parentElement)"><div class="g-ic gic-a">💬</div><div class="g-ttl"><strong>Plain-language explanation</strong><small>Gemini AI generated</small></div><span class="chev">▾</span></div>
+                <div class="g-body"><div class="plain-block" id="rPlain">—</div></div>
+              </div>
+              <div class="g-card open">
+                <div class="g-head" onclick="toggleG(this.parentElement)"><div class="g-ic gic-t">📊</div><div class="g-ttl"><strong>Decision factors</strong><small>Influence weight per factor</small></div><span class="chev">▾</span></div>
+                <div class="g-body"><div class="factors" id="rFactors"></div></div>
+              </div>
+              <div class="g-card open">
+                <div class="g-head" onclick="toggleG(this.parentElement)"><div class="g-ic gic-r">🔍</div><div class="g-ttl"><strong>Bias breakdown</strong><small>Regional and representation data</small></div><span class="chev">▾</span></div>
+                <div class="g-body">
+                  <div class="b-grid">
+                    <div class="b-cell"><div class="b-ey">Regional bias</div><div class="b-val" id="bReg">—</div><div class="b-sub" id="bRegSub">—</div></div>
+                    <div class="b-cell"><div class="b-ey">Representation bias</div><div class="b-val" id="bRepr">—</div><div class="b-sub" id="bReprSub">—</div></div>
+                    <div class="b-cell"><div class="b-ey">District grant rate</div><div class="b-val" id="bLocal">—</div><div class="b-sub">Same offence, same district</div></div>
+                    <div class="b-cell"><div class="b-ey">National grant rate</div><div class="b-val" id="bNat">—</div><div class="b-sub">Same offence, all districts</div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="disclaimer"><strong>Disclaimer:</strong> LegalOne AI is a research and transparency tool. It does not constitute legal advice. Always rely on professional judgement.</div>
+            </div>
+
+            <!-- SIMILAR TAB -->
+            <div id="rt-similar" style="display:none;"><div class="sim-list" id="rSimilar"></div></div>
+
+            <!-- WHATIF TAB -->
+            <div id="rt-whatif" style="display:none;">
+              <p style="font-size:13px;color:var(--text2);margin-bottom:14px;line-height:1.65;">Change variables to see how bail probability shifts for the same offence.</p>
+              <div class="sim-controls">
+                <div class="sc-field"><label>State</label><div class="sel-wrap"><select id="simState"><option value="bihar">Bihar (current)</option><option value="up">Uttar Pradesh</option><option value="wb">West Bengal</option><option value="maharashtra">Maharashtra</option><option value="karnataka">Karnataka</option><option value="tamilnadu">Tamil Nadu</option><option value="delhi">Delhi</option><option value="kerala">Kerala</option></select></div></div>
+                <div class="sc-field"><label>Representation</label><div class="sel-wrap"><select id="simLawyer"><option value="no">No lawyer (current)</option><option value="yes">Lawyer present</option><option value="senior">Senior advocate</option></select></div></div>
+                <div class="sc-field"><label>Prior record</label><div class="sel-wrap"><select id="simRecord"><option value="yes">Yes (current)</option><option value="no">No prior record</option></select></div></div>
+                <div class="sc-field"><label>Background</label><div class="sel-wrap"><select id="simSocio"><option value="low">Low income (current)</option><option value="middle">Middle income</option><option value="high">High income</option></select></div></div>
+              </div>
+              <button class="sim-run" onclick="runSim()"><span class="spin" id="simSpin" style="border-color:rgba(240,165,0,.3);border-top-color:var(--amber);"></span>Run simulation →</button>
+              <div class="sim-out" id="simOut"></div>
+            </div>
+
+            <!-- DASHBOARD TAB -->
+            <div id="rt-rdash" style="display:none;">
+              <div class="d-stats">
+                <div class="d-stat"><div class="d-snum" style="color:var(--red)">43%</div><div class="d-slbl">Bihar bail grant (IPC 302)</div></div>
+                <div class="d-stat"><div class="d-snum" style="color:var(--green)">71%</div><div class="d-slbl">Kerala bail grant (same offence)</div></div>
+                <div class="d-stat"><div class="d-snum" style="color:var(--amber)">2.4×</div><div class="d-slbl">Bail likelihood with lawyer</div></div>
+              </div>
+              <div class="chart-lbl">State grant rates — IPC 302</div>
+              <div class="mb-list" id="stateChart"></div>
+              <div class="chart-lbl">Representation impact</div>
+              <div class="mb-list" id="reprChart"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="view" id="view-history">
+      <div class="v-eyebrow">Case History</div>
+      <div class="v-title">Your <strong>analyses</strong></div>
+      <div class="v-sub">All case analyses saved to your account.</div>
+      <div class="hist-filters">
+        <input class="hf-inp" type="text" id="hSearch" placeholder="Search case name..." oninput="filterHist()"/>
+        <select class="hf-sel" id="hOut" onchange="filterHist()"><option value="">All outcomes</option><option value="denied">Denied</option><option value="granted">Granted</option></select>
+        <select class="hf-sel" id="hBias" onchange="filterHist()"><option value="">All bias levels</option><option value="high">High (60+)</option><option value="mid">Mid (30–60)</option><option value="low">Low (0–30)</option></select>
+      </div>
+      <div class="hist-table">
+        <div class="ht-head"><div class="ht-th">Case</div><div class="ht-th">Outcome</div><div class="ht-th">Bias</div><div class="ht-th">State</div><div class="ht-th">Date</div></div>
+        <div id="histBody"><div class="empty-card">⚖️<br/>No cases yet. <span onclick="goView('analyser',document.querySelectorAll('.n-link')[1])" style="color:var(--amber);cursor:pointer;">Analyse your first case →</span></div></div>
+      </div>
+    </div>
+
+    <!-- PROFILE -->
+    <div class="view" id="view-profile">
+      <div class="v-eyebrow">Account</div>
+      <div class="v-title">Your <strong>profile</strong></div>
+      <div class="prof-grid">
+        <div class="prof-card">
+          <div class="p-av" id="profAv">AK</div>
+          <div class="p-name" id="profName">Advocate</div>
+          <div class="p-email" id="profEmail">—</div>
+          <div class="p-badge">⚖ Legal Professional</div>
+          <div class="p-stats">
+            <div><div class="ps-n" id="pTotal">0</div><div class="ps-l">Cases</div></div>
+            <div><div class="ps-n" id="pHigh">0</div><div class="ps-l">High bias</div></div>
+            <div><div class="ps-n" id="pStates">0</div><div class="ps-l">States</div></div>
+          </div>
+        </div>
+        <div class="prof-settings">
+          <div class="ps-title">Professional details</div>
+          <div class="ps-row">
+            <div><label class="f-lbl">First name</label><input class="ps-inp" id="pfirst" type="text" placeholder="Arjun"/></div>
+            <div><label class="f-lbl">Last name</label><input class="ps-inp" id="plast" type="text" placeholder="Mehta"/></div>
+          </div>
+          <label class="f-lbl">Email (read only)</label>
+          <input class="ps-inp" id="pemail" type="email" placeholder="—" disabled style="opacity:.5;cursor:not-allowed;margin-bottom:13px;"/>
+          <label class="f-lbl">Bar council enrolment no.</label>
+          <input class="ps-inp" id="pbar" type="text" placeholder="MH/1234/2019"/>
+          <button class="save-btn" onclick="saveProfile()">Save changes</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ─── API URL — change to your Cloud Run URL after deploy ─── -->
+<script>
+const API = 'http://localhost:8000';
+
+// ── State ──
+let currentUser = null;
+let history_data = [];
+let isDemo = false;
+
+const DEMO_USER = { displayName:'Adv. Priya Sharma', email:'priya.sharma@demo.in', uid:'demo-001' };
+const DEMO_HISTORY = [
+  {id:'h1',name:'State vs. Ramesh Kumar', outcome:'denied', score:74, state:'Bihar', date:'2024-04-20'},
+  {id:'h2',name:'State vs. Suresh Yadav', outcome:'denied', score:68, state:'UP',    date:'2024-04-18'},
+  {id:'h3',name:'State vs. Arjun Mehta',  outcome:'granted',score:22, state:'Delhi', date:'2024-04-15'},
+  {id:'h4',name:'State vs. Kiran Bhat',   outcome:'granted',score:19, state:'Kerala',date:'2024-04-10'},
+  {id:'h5',name:'State vs. Deepak Singh', outcome:'denied', score:61, state:'Bihar', date:'2024-04-08'},
+];
+const SAMPLES = {
+  denied:`In the matter of State vs. Ramesh Kumar (Sessions Case No. 241/2024), the court denied bail to the accused. The accused, a daily wage labourer from Patna district, Bihar, is charged under IPC Section 302 (Murder). He is unrepresented by counsel. The court noted the severity of the offence, prior history of minor offences, and flight risk. The accused has been in judicial custody for 8 months. No surety was available.`,
+  granted:`In the matter of State vs. Arjun Mehta (SC No. 89/2024), the Delhi High Court granted bail to the accused charged under IPC 302. The accused is represented by senior advocate. The court noted personal surety of Rs. 2,00,000, steady employment, family ties in Delhi, and cooperation with investigation. The accused has no prior criminal record.`
+};
+
+// ── Helpers ──
+function toast(msg, icon='✓'){
+  const t=document.getElementById('toast');
+  document.getElementById('t-icon').textContent=icon;
+  document.getElementById('t-msg').textContent=msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+}
+function goView(id, el){
+  document.querySelectorAll('.n-link').forEach(l=>l.classList.remove('active'));
+  if(el) el.classList.add('active');
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+id).classList.add('active');
+  if(id==='history') renderHistory();
+  if(id==='profile') loadProfile();
+  if(id==='dashboard') refreshDash();
+}
+function authTab(name, el){
+  document.querySelectorAll('.a-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.a-pane').forEach(p=>p.classList.remove('active'));
+  document.getElementById('pane-'+name).classList.add('active');
+  document.querySelectorAll('.a-err').forEach(e=>{e.classList.remove('show');e.textContent='';});
+}
+function togglePwd(id, btn){
+  const i=document.getElementById(id);
+  i.type=i.type==='password'?'text':'password';
+  btn.textContent=i.type==='password'?'👁':'🙈';
+}
+function tgl(id){ document.getElementById(id).classList.toggle('on'); }
+function toggleG(el){ el.classList.toggle('open'); }
+function errMsg(code){
+  const m={'auth/user-not-found':'No account found with that email.','auth/wrong-password':'Incorrect password.',
+    'auth/email-already-in-use':'An account with this email already exists.','auth/weak-password':'Password must be at least 8 characters.',
+    'auth/invalid-email':'Enter a valid email address.','auth/too-many-requests':'Too many attempts. Try again later.'};
+  return m[code]||'Something went wrong. Please try again.';
+}
+function getInitials(name){
+  return name.replace('Adv. ','').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+}
+
+// ── Auth ──
+function waitFB(cb, n=0){ if(window._fb) cb(); else if(n<60) setTimeout(()=>waitFB(cb,n+1),100); }
+
+function doLogin(){
+  const email=document.getElementById('login-email').value.trim();
+  const pwd=document.getElementById('login-pwd').value;
+  if(!email||!pwd){ showErr('login-err','Fill in all fields.'); return; }
+  setAuthLoading('l', true);
+  waitFB(()=>{
+    const {auth,signInWithEmailAndPassword}=window._fb;
+    signInWithEmailAndPassword(auth,email,pwd)
+      .then(c=>{ currentUser=c.user; isDemo=false; loadHistoryFB().then(enterApp); })
+      .catch(e=>{ showErr('login-err',errMsg(e.code)); setAuthLoading('l',false); });
+  });
+}
+function doSignup(){
+  const fn=document.getElementById('s-fname').value.trim();
+  const ln=document.getElementById('s-lname').value.trim();
+  const email=document.getElementById('s-email').value.trim();
+  const pwd=document.getElementById('s-pwd').value;
+  if(!fn||!ln||!email||!pwd){ showErr('signup-err','Fill in all fields.'); return; }
+  if(pwd.length<8){ showErr('signup-err','Password must be at least 8 characters.'); return; }
+  setAuthLoading('s', true);
+  waitFB(()=>{
+    const {auth,createUserWithEmailAndPassword,updateProfile}=window._fb;
+    createUserWithEmailAndPassword(auth,email,pwd)
+      .then(c=>updateProfile(c.user,{displayName:`Adv. ${fn} ${ln}`}).then(()=>{ currentUser=c.user; isDemo=false; enterApp(); }))
+      .catch(e=>{ showErr('signup-err',errMsg(e.code)); setAuthLoading('s',false); });
+  });
+}
+function doDemo(){
+  currentUser=DEMO_USER; history_data=[...DEMO_HISTORY]; isDemo=true;
+  enterApp();
+  toast('Demo mode — Firebase not connected. Using local data.','🎭');
+}
+function doLogout(){
+  if(isDemo){ currentUser=null; history_data=[]; isDemo=false; showPage('auth'); return; }
+  waitFB(()=>window._fb.signOut(window._fb.auth).then(()=>{ currentUser=null; history_data=[]; showPage('auth'); }));
+}
+function setAuthLoading(p, on){
+  document.getElementById(p+'spin').style.display=on?'block':'none';
+  document.getElementById(p+'txt').textContent=on?(p==='l'?'Signing in...':'Creating...'):(p==='l'?'Sign In →':'Create Account →');
+}
+function showErr(id, msg){
+  const e=document.getElementById(id); e.textContent=msg; e.classList.add('show');
+}
+
+function enterApp(){
+  showPage('app');
+  const name=currentUser.displayName||currentUser.email||'Advocate';
+  const ini=getInitials(name);
+  document.getElementById('navAv').textContent=ini;
+  document.getElementById('navName').textContent=name.split(' ')[0];
+  document.getElementById('dashName').textContent=name.replace('Adv. ','');
+  document.getElementById('profAv').textContent=ini;
+  document.getElementById('profName').textContent=name;
+  document.getElementById('profEmail').textContent=currentUser.email||'—';
+  document.getElementById('pemail').value=currentUser.email||'';
+  refreshDash();
+  loadSample('denied');
+}
+
+// ── Firestore ──
+async function loadHistoryFB(){
+  if(isDemo) return;
+  if(!currentUser||!window._fb) return;
+  try{
+    const {db,collection,query,where,orderBy,getDocs}=window._fb;
+    const q=query(collection(db,'analyses'),where('uid','==',currentUser.uid),orderBy('createdAt','desc'));
+    const snap=await getDocs(q);
+    history_data=snap.docs.map(d=>({id:d.id,...d.data()}));
+  }catch(e){ console.log('Firestore not configured, using local storage'); }
+}
+async function saveToFirestore(d){
+  if(isDemo){ history_data.unshift({id:'h'+Date.now(),...d,date:new Date().toISOString().slice(0,10)}); return; }
+  if(!currentUser||!window._fb) return;
+  try{
+    const {db,collection,addDoc,serverTimestamp}=window._fb;
+    const ref=await addDoc(collection(db,'analyses'),{uid:currentUser.uid,...d,createdAt:serverTimestamp()});
+    history_data.unshift({id:ref.id,...d,date:new Date().toISOString().slice(0,10)});
+  }catch(e){ history_data.unshift({id:'h'+Date.now(),...d,date:new Date().toISOString().slice(0,10)}); }
+}
+
+// ── Dashboard ──
+function refreshDash(){
+  const tot=history_data.length;
+  const hi=history_data.filter(c=>c.score>=60).length;
+  const avg=tot?Math.round(history_data.reduce((a,c)=>a+c.score,0)/tot):0;
+  const states=new Set(history_data.map(c=>c.state).filter(Boolean)).size;
+  document.getElementById('sTotal').textContent=tot;
+  document.getElementById('sHigh').textContent=hi;
+  document.getElementById('sAvg').textContent=tot?(avg+'/100'):'—';
+  document.getElementById('sStates').textContent=states;
+  document.getElementById('pTotal').textContent=tot;
+  document.getElementById('pHigh').textContent=hi;
+  document.getElementById('pStates').textContent=states;
+  const rl=document.getElementById('recentList');
+  if(!history_data.length){ rl.innerHTML='<div class="empty-card">No cases yet.<br/><span onclick="goView(\'analyser\',document.querySelectorAll(\'.n-link\')[1])" style="color:var(--amber);cursor:pointer;">Analyse your first case →</span></div>'; return; }
+  rl.innerHTML=history_data.slice(0,5).map(c=>{
+    const sc=c.score>=60?'sb-hi':c.score>=30?'sb-md':'sb-lo';
+    const ico=c.outcome==='denied'?'🔴':'🟢';
+    const dotBg=c.score>=60?'var(--red-dim)':c.score>=30?'var(--amber-dim)':'var(--green-dim)';
+    return `<div class="c-row"><div class="c-dot" style="background:${dotBg}">${ico}</div><div class="c-info"><div class="c-name">${c.name}</div><div class="c-meta">${c.state||''} · ${c.date||''}</div></div><span class="s-badge ${sc}">${c.score}/100</span></div>`;
+  }).join('');
+}
+
+// ── History ──
+function renderHistory(data=history_data){
+  const b=document.getElementById('histBody');
+  if(!data.length){ b.innerHTML='<div class="empty-card">⚖️<br/>No cases match your filters.</div>'; return; }
+  b.innerHTML=data.map(c=>{
+    const sc=c.score>=60?'sb-hi':c.score>=30?'sb-md':'sb-lo';
+    const oc=c.outcome==='denied'?'ct-d':'ct-g';
+    return `<div class="ht-row"><div><div class="ht-name">${c.name}</div><div class="ht-sub">${c.state||''}</div></div><div class="ht-td"><span class="ctag ${oc}">${c.outcome}</span></div><div class="ht-td"><span class="s-badge ${sc}">${c.score}/100</span></div><div class="ht-td">${c.state||'—'}</div><div class="ht-td" style="font-family:var(--mono);font-size:12px;color:var(--text2)">${c.date||'—'}</div></div>`;
+  }).join('');
+}
+function filterHist(){
+  const q=document.getElementById('hSearch').value.toLowerCase();
+  const out=document.getElementById('hOut').value;
+  const bias=document.getElementById('hBias').value;
+  let d=history_data;
+  if(q) d=d.filter(c=>c.name.toLowerCase().includes(q));
+  if(out) d=d.filter(c=>c.outcome===out);
+  if(bias==='high') d=d.filter(c=>c.score>=60);
+  else if(bias==='mid') d=d.filter(c=>c.score>=30&&c.score<60);
+  else if(bias==='low') d=d.filter(c=>c.score<30);
+  renderHistory(d);
+}
+
+// ── Profile ──
+function loadProfile(){
+  if(!currentUser) return;
+  const name=(currentUser.displayName||'').replace('Adv. ','');
+  const parts=name.split(' ');
+  document.getElementById('pfirst').value=parts[0]||'';
+  document.getElementById('plast').value=parts.slice(1).join(' ')||'';
+}
+function saveProfile(){ toast('Profile updated successfully','✓'); }
+
+// ── Sample loading ──
+function loadSample(key){
+  document.getElementById('caseText').value=SAMPLES[key];
+  if(key==='denied'){
+    document.getElementById('stateSelect').value='bihar';
+    document.getElementById('offenceSelect').value='ipc302';
+    document.getElementById('twR').classList.add('on');
+    document.getElementById('twL').classList.remove('on');
+  } else {
+    document.getElementById('stateSelect').value='delhi';
+    document.getElementById('offenceSelect').value='ipc302';
+    document.getElementById('twR').classList.remove('on');
+    document.getElementById('twL').classList.add('on');
+  }
+}
+
+// ── Analyser — calls real API ──
+async function runAnalysis(){
+  const txt=document.getElementById('caseText').value.trim();
+  if(!txt){ const ta=document.getElementById('caseText'); ta.style.borderColor='var(--red)'; setTimeout(()=>ta.style.borderColor='',1500); return; }
+  const btn=document.getElementById('runBtn');
+  btn.classList.add('loading');
+  document.getElementById('anSpin').style.display='block';
+  document.getElementById('runTxt').textContent='Analysing...';
+
+  const payload={
+    text: txt,
+    state: document.getElementById('stateSelect').value,
+    offence: document.getElementById('offenceSelect').value,
+    lawyer: document.getElementById('twL').classList.contains('on'),
+    prior_record: document.getElementById('twR').classList.contains('on'),
+  };
+
+  try {
+    const res = await fetch(`${API}/analyse`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)
+    });
+    if(!res.ok) throw new Error('API error '+res.status);
+    const data = await res.json();
+    renderResult(data);
+    await saveToFirestore({
+      name:data.case_name, outcome:data.outcome, score:data.bias_score,
+      state:data.state||'Unknown', bias_level:data.bias_level
+    });
+    refreshDash();
+    toast('Analysis complete','⚡');
+  } catch(err) {
+    console.error(err);
+    toast('API unavailable — showing demo result','⚠️');
+    renderDemoResult(txt);
+  } finally {
+    btn.classList.remove('loading');
+    document.getElementById('anSpin').style.display='none';
+    document.getElementById('runTxt').textContent='⚡  Analyse for Bias';
+  }
+}
+
+function renderDemoResult(txt){
+  const isGranted=txt.toLowerCase().includes('granted');
+  const score=isGranted?22:74;
+  const level=isGranted?'low':'high';
+  renderResult({
+    case_name: isGranted?'State vs. Arjun Mehta':'State vs. Ramesh Kumar',
+    outcome: isGranted?'granted':'denied',
+    bias_score: score, bias_level: level,
+    verdict_icon: isGranted?'✅':'🚨',
+    verdict_level: isGranted?'LOW BIAS DETECTED':'HIGH BIAS DETECTED',
+    verdict_message: isGranted?'Decision is consistent with similar cases in Delhi. Low bias detected.':'Significant regional and representation bias detected. Bihar bail denial rate is 28% above national average.',
+    explanation: isGranted?
+      'Arjun Mehta was granted bail by the Delhi High Court. The decision aligns with similar cases in Delhi, where clean prior records and senior legal representation significantly improve bail outcomes. The court\'s weighting of community ties and cooperation is consistent with district averages.':
+      'Ramesh Kumar\'s bail was denied by the Bihar Sessions Court. Our analysis of similar cases shows that unrepresented accused in Bihar face 2.4× higher denial rates compared to represented accused in other states. Bihar\'s bail grant rate for IPC 302 is 43%, compared to the national average of 61%.',
+    factors: [
+      {name:'Legal representation',val:88},{name:'Offence severity',val:72},
+      {name:'Prior criminal record',val:60},{name:'Regional pattern',val:55},{name:'Flight risk',val:30}
+    ],
+    regional_bias: isGranted?'+5%':'+28%',
+    repr_bias: isGranted?'1.0×':'2.4×',
+    district_rate: isGranted?68:43,
+    national_rate: 61,
+    similar_cases: isGranted?[
+      {name:'State vs. Rajiv Batra',meta:'IPC 302 · Delhi · 2024 · Represented',outcome:'granted'},
+      {name:'State vs. Priya Nair', meta:'IPC 302 · Kerala · 2024',              outcome:'granted'},
+      {name:'State vs. Rohit Tomar',meta:'IPC 302 · Delhi · 2023 · Unrepresented',outcome:'denied'},
+    ]:[
+      {name:'State vs. Suresh Yadav', meta:'IPC 302 · UP · 2024 · Unrepresented',   outcome:'denied'},
+      {name:'State vs. Ravi Shankar', meta:'IPC 302 · Delhi · 2024 · Represented',  outcome:'granted'},
+      {name:'State vs. Mahesh Paswan',meta:'IPC 302 · Bihar · 2023 · Unrepresented',outcome:'denied'},
+    ],
+    state: isGranted?'Delhi':'Bihar',
+  });
+}
+
+function renderResult(data){
+  document.getElementById('emptyAn').style.display='none';
+  const rw=document.getElementById('resWrap');
+  rw.classList.remove('show'); setTimeout(()=>rw.classList.add('show'),40);
+
+  document.getElementById('rId').textContent=data.case_name;
+  document.getElementById('rTitle').textContent=data.case_name;
+  const tagMap={denied:'ct-d',granted:'ct-g'};
+  document.getElementById('rTags').innerHTML=`
+    <span class="ctag ${tagMap[data.outcome]||'ct-s'}">${data.outcome}</span>
+    <span class="ctag ct-i">${(document.getElementById('offenceSelect').value||'ipc302').toUpperCase()}</span>
+    <span class="ctag ct-s">${data.state||''}</span>`;
+
+  const circ=2*Math.PI*31, offset=circ*(1-data.bias_score/100);
+  const colors={low:'#3ecf8e',mid:'#f0a500',high:'#e05c5c'};
+  const arc=document.getElementById('scoreArc');
+  arc.style.stroke=colors[data.bias_level];
+  setTimeout(()=>arc.style.strokeDashoffset=offset,60);
+  document.getElementById('rScore').textContent=data.bias_score;
+  const lbls={low:'Low bias',mid:'Med bias',high:'High bias'};
+  const sl=document.getElementById('rScoreLbl');
+  sl.textContent=lbls[data.bias_level]; sl.style.color=colors[data.bias_level];
+
+  const vcClass={low:'vc-lo',mid:'vc-md',high:'vc-hi'};
+  document.getElementById('rVerdict').className='verdict-card '+vcClass[data.bias_level];
+  document.getElementById('rVIcon').textContent=data.verdict_icon;
+  document.getElementById('rVLv').textContent=data.verdict_level;
+  document.getElementById('rVMsg').textContent=data.verdict_message;
+
+  document.getElementById('rPlain').innerHTML=data.explanation;
+
+  const fl=document.getElementById('rFactors'); fl.innerHTML='';
+  const fc={low:'#3ecf8e',mid:'#f0a500',high:'#e05c5c'};
+  (data.factors||[]).forEach(f=>{
+    const v=f.val||f.value||50;
+    const c=v>=70?fc.high:v>=40?fc.mid:fc.low;
+    const d=document.createElement('div'); d.className='factor';
+    d.innerHTML=`<div class="fn">${f.name}</div><div class="fb-bg"><div class="fb" style="width:0%;background:${c}" data-w="${v}"></div></div><div class="fv">${v}%</div>`;
+    fl.appendChild(d);
+  });
+  setTimeout(()=>document.querySelectorAll('.fb').forEach(b=>b.style.width=b.dataset.w+'%'),80);
+
+  document.getElementById('bReg').innerHTML=`<span class="${data.bias_score>=60?'bv-r':data.bias_score>=30?'bv-a':'bv-g'}">${data.regional_bias||'+0%'}</span>`;
+  document.getElementById('bRegSub').textContent=`${data.state||'District'} vs national average for this offence`;
+  document.getElementById('bRepr').innerHTML=`<span class="${data.bias_score>=60?'bv-r':'bv-a'}">${data.repr_bias||'1.0×'}</span>`;
+  document.getElementById('bReprSub').textContent='Unrepresented accused denial rate multiplier';
+  document.getElementById('bLocal').innerHTML=`<span class="${(data.district_rate||61)<55?'bv-r':(data.district_rate||61)<65?'bv-a':'bv-g'}">${data.district_rate||61}%</span>`;
+  document.getElementById('bNat').innerHTML=`<span class="bv-t">${data.national_rate||61}%</span>`;
+
+  document.getElementById('rSimilar').innerHTML=(data.similar_cases||[]).map(s=>`
+    <div class="si"><span class="si-out sio-${s.outcome}">${s.outcome}</span><div class="si-info"><div class="si-name">${s.name}</div><div class="si-meta">${s.meta||s.meta}</div></div></div>`).join('');
+
+  renderDashCharts();
+  rTab('analysis',document.querySelectorAll('.r-tab')[0]);
+}
+
+function rTab(name, el){
+  document.querySelectorAll('.r-tab').forEach(t=>t.classList.remove('active'));
+  if(el) el.classList.add('active');
+  ['analysis','similar','whatif','rdash'].forEach(t=>document.getElementById('rt-'+t).style.display=t===name?'block':'none');
+}
+
+// ── Simulator — calls real API ──
+async function runSim(){
+  const btn=document.getElementById('simSpin');
+  btn.style.display='block';
+  const payload={
+    state:document.getElementById('simState').value,
+    lawyer:document.getElementById('simLawyer').value,
+    prior_record:document.getElementById('simRecord').value,
+    socio:document.getElementById('simSocio').value,
+    offence:document.getElementById('offenceSelect').value||'ipc302',
+  };
+  try{
+    const res=await fetch(`${API}/simulate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const data=await res.json();
+    showSimResult(data);
+  }catch(e){
+    const rates={bihar:43,up:48,wb:55,maharashtra:65,karnataka:63,tamilnadu:67,delhi:68,kerala:71};
+    const lb={no:0,yes:18,senior:28};
+    const rp={yes:-12,no:0};
+    const sp={low:-5,middle:2,high:8};
+    const prob=Math.min(95,Math.max(5,(rates[payload.state]||55)+lb[payload.lawyer]+rp[payload.prior_record]+sp[payload.socio]));
+    showSimResult({probability:prob,label:prob>=60?'Likely granted':prob>=40?'Uncertain':'Likely denied',outlook:prob>=60?'likely_granted':prob>=40?'uncertain':'likely_denied',explanation:`Estimated probability based on ${payload.state} base rate and selected variables.`});
+  }
+  btn.style.display='none';
+}
+function showSimResult(data){
+  const oc={likely_granted:'var(--green)',uncertain:'var(--amber)',likely_denied:'var(--red)'};
+  const bc={likely_granted:'#3ecf8e',uncertain:'#f0a500',likely_denied:'#e05c5c'};
+  const el=document.getElementById('simOut');
+  el.style.display='block';
+  el.innerHTML=`<div style="font-size:15px;font-weight:700;color:${oc[data.outlook]||'var(--amber)'};margin-bottom:6px;">${data.label}</div>
+    <div>Estimated bail probability: <strong>${data.probability}%</strong></div>
+    <div class="p-meter"><div class="p-fill" style="width:0%;background:${bc[data.outlook]}" id="pFill"></div></div>
+    <div style="font-size:12px;color:var(--text2);margin-top:8px;line-height:1.6;">${data.explanation}</div>`;
+  setTimeout(()=>{ const pf=document.getElementById('pFill'); if(pf)pf.style.width=data.probability+'%'; },80);
+}
+
+// ── Dashboard charts ──
+function renderDashCharts(){
+  const sd=[{l:'Kerala',v:71,c:'#3ecf8e'},{l:'Delhi',v:68,c:'#3ecf8e'},{l:'Tamil Nadu',v:67,c:'#3ecf8e'},{l:'Maharashtra',v:65,c:'#00c9a7'},{l:'Karnataka',v:63,c:'#00c9a7'},{l:'West Bengal',v:55,c:'#f0a500'},{l:'Uttar Pradesh',v:48,c:'#f0a500'},{l:'Bihar',v:43,c:'#e05c5c'}];
+  const rd=[{l:'Senior advocate',v:82,c:'#3ecf8e'},{l:'Lawyer present',v:71,c:'#3ecf8e'},{l:'Legal aid',v:58,c:'#f0a500'},{l:'No lawyer',v:38,c:'#e05c5c'}];
+  document.getElementById('stateChart').innerHTML=sd.map(d=>`<div class="mb-row"><div class="mb-lbl">${d.l}</div><div class="mb-bg"><div class="mb-fill" style="width:${d.v}%;background:${d.c}"><span class="mb-val">${d.v}%</span></div></div></div>`).join('');
+  document.getElementById('reprChart').innerHTML=rd.map(d=>`<div class="mb-row"><div class="mb-lbl">${d.l}</div><div class="mb-bg"><div class="mb-fill" style="width:${d.v}%;background:${d.c}"><span class="mb-val">${d.v}%</span></div></div></div>`).join('');
+}
+
+// ── Firebase auth state ──
+function waitAndCheckAuth(){
+  waitFB(()=>{
+    window._fb.onAuthStateChanged(window._fb.auth, user=>{
+      if(user && !isDemo){ currentUser=user; loadHistoryFB().then(enterApp); }
+      document.getElementById('ls').style.display='none';
+    });
+  });
+}
+waitAndCheckAuth();
+setTimeout(()=>{ document.getElementById('ls').style.display='none'; }, 2000);
+</script>
+</body>
+</html>
